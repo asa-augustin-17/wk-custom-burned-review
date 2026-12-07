@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { WkApiError, WkClient } from '../api/client';
 import { getUser, type WkUser } from '../api/endpoints';
+import { mergeHistory } from '../logic/history';
 import { buildExport, mergeStats, parseExport } from '../logic/statsio';
-import type { StatsMap } from '../logic/scheduler';
-import { clearDb, saveStats } from '../store/db';
+import { clearDb } from '../store/db';
+import { exportAll, rebuildAndSave, saveMergedHistory } from '../store/history';
 import {
   clampSessionSize,
   clearLocalStorage,
@@ -19,8 +20,8 @@ interface Props {
   onSettingsChange: (s: SettingsT) => void;
   onTokenValidated: (token: string, user: WkUser) => void;
   onCleared: () => void;
-  stats: StatsMap;
-  onStatsImported: (stats: StatsMap) => void;
+  /** Called after an import or a rebuild changes stored history and stats. */
+  onHistoryChanged: () => void;
   onOpenGuide: () => void;
 }
 
@@ -75,16 +76,16 @@ type Status =
   | { kind: 'ok'; username: string }
   | { kind: 'error'; message: string };
 
-export function Settings({ token, settings, onSettingsChange, onTokenValidated, onCleared, stats, onStatsImported, onOpenGuide }: Props) {
+export function Settings({ token, settings, onSettingsChange, onTokenValidated, onCleared, onHistoryChanged, onOpenGuide }: Props) {
   const [draftToken, setDraftToken] = useState(token ?? '');
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const [confirmClear, setConfirmClear] = useState(false);
   const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  function exportStats() {
+  async function exportStats() {
     const now = new Date();
-    const blob = new Blob([JSON.stringify(buildExport(stats, now), null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(buildExport(await exportAll(), now), null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -99,11 +100,28 @@ export function Settings({ token, settings, onSettingsChange, onTokenValidated, 
       setImportMsg({ ok: false, text: parsed.error });
       return;
     }
-    const { stats: merged, added, updated } = mergeStats(stats, parsed.stats);
-    await saveStats(merged);
-    onStatsImported(merged);
+    // Merge by ID without duplicates, then rebuild stats from the merged history (§11.6).
+    const current = await exportAll();
+    const merged = mergeHistory(current, parsed);
+    const baseline = mergeStats(current.baseline, parsed.baseline).stats;
+    await saveMergedHistory(merged.sessions, merged.reviewEvents, baseline);
+    onHistoryChanged();
+    const newSessions = merged.sessions.length - current.sessions.length;
+    const newAnswers = merged.reviewEvents.length - current.reviewEvents.length;
     const skipped = parsed.skipped ? ` ${parsed.skipped} invalid entr${parsed.skipped === 1 ? 'y' : 'ies'} skipped.` : '';
-    setImportMsg({ ok: true, text: `Imported: ${added} new, ${updated} updated, ${Object.keys(parsed.stats).length - added - updated} unchanged.${skipped}` });
+    setImportMsg({
+      ok: true,
+      text:
+        parsed.version < 2
+          ? `Imported stats for ${Object.keys(parsed.baseline).length} items (an older export without history).${skipped}`
+          : `Imported ${newSessions} new session${newSessions === 1 ? '' : 's'} and ${newAnswers} new answer${newAnswers === 1 ? '' : 's'}; stats rebuilt.${skipped}`,
+    });
+  }
+
+  async function rebuild() {
+    await rebuildAndSave();
+    onHistoryChanged();
+    setImportMsg({ ok: true, text: 'Stats rebuilt from your review history.' });
   }
 
   const update = <K extends keyof SettingsT>(key: K, value: SettingsT[K]) =>
@@ -250,14 +268,16 @@ export function Settings({ token, settings, onSettingsChange, onTokenValidated, 
       <section className="card">
         <h2>Review history</h2>
         <p className="muted small">
-          Your streaks and review counts live only in this browser. Export them to a file so they survive clearing browser
-          data, and import that file to restore them. Importing merges: for each item, the more recent record wins.
+          Your review history (every session and answer) and streaks live only in this browser. Export them to a file so
+          they survive clearing browser data, and import that file to restore them. Importing merges without duplicates,
+          and older exports without history still import.
         </p>
         <div className="row">
-          <button onClick={exportStats} disabled={Object.keys(stats).length === 0}>
-            Export stats ({Object.keys(stats).length} items)
+          <button onClick={() => void exportStats()}>Export history</button>
+          <button onClick={() => fileRef.current?.click()}>Import history…</button>
+          <button onClick={() => void rebuild()} title="Recompute streaks and counts from the full answer log">
+            Rebuild stats from history
           </button>
-          <button onClick={() => fileRef.current?.click()}>Import stats…</button>
           <input
             ref={fileRef}
             type="file"
@@ -285,7 +305,7 @@ export function Settings({ token, settings, onSettingsChange, onTokenValidated, 
           </button>
         ) : (
           <div className="row">
-            <span>This deletes your token, settings, cached WaniKani data, and review stats. Continue?</span>
+            <span>This deletes your token, settings, cached WaniKani data, and your review history. Continue?</span>
             <button className="danger" onClick={() => void clearAll()}>
               Yes, clear everything
             </button>

@@ -2,8 +2,28 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WkUser } from './api/endpoints';
 import { WkApiError, WkClient } from './api/client';
 import { getUser } from './api/endpoints';
-import { applyOutcome, isGraduated, selectSession, statsFor, type StatsMap } from './logic/scheduler';
-import { clearSyncCache, getCacheOwner, loadStats, saveStats, setCacheOwner } from './store/db';
+import { isGraduated, selectSession, statsFor, type SessionState, type StatsMap } from './logic/scheduler';
+import {
+  isCorrectOutcome,
+  isCounted,
+  resumeState,
+  sessionOutcome,
+  sweepSessions,
+  type ReviewEvent,
+  type SessionRecord,
+} from './logic/history';
+import { clearSyncCache, getCacheOwner, setCacheOwner } from './store/db';
+import {
+  abandonSession,
+  completeSessionRecord,
+  eventsForSession,
+  lastEventTimes,
+  listSessions,
+  loadStats,
+  markRetried,
+  recordAnswer,
+  startSessionRecord,
+} from './store/history';
 import { applyTheme, loadSettings, loadToken, saveSettings, type Settings as SettingsT, type Theme } from './store/settings';
 import { useSync } from './sync/useSync';
 import { Settings } from './ui/Settings';
@@ -13,6 +33,8 @@ import { ItemDetail } from './ui/ItemDetail';
 import { DEFAULT_LIST_PREFS, type ListPrefs } from './ui/ItemList';
 import { Quiz, type SessionResult } from './ui/Quiz';
 import { SessionEnd } from './ui/SessionEnd';
+import { HistoryPage } from './ui/HistoryPage';
+import { SessionDetail } from './ui/SessionDetail';
 
 const NEXT_THEME: Record<Theme, Theme> = { system: 'light', light: 'dark', dark: 'system' };
 const THEME_LABEL: Record<Theme, string> = { system: 'match system', light: 'light', dark: 'dark' };
@@ -23,8 +45,20 @@ type View =
   | { name: 'settings' }
   | { name: 'guide' }
   | { name: 'item'; id: number }
-  | { name: 'quiz'; ids: number[] }
+  | { name: 'history' }
+  | { name: 'session'; id: string }
+  | { name: 'quiz'; quiz: ActiveQuiz }
   | { name: 'end'; result: SessionResult; graduatedIds: number[] };
+
+interface ActiveQuiz {
+  sessionId: string;
+  ids: number[];
+  /** Stats as they were when the session started, for the "last reviewed" line. */
+  statsAtStart: StatsMap;
+  /** Set when resuming: the rebuilt quiz state and the answers already logged. */
+  initial?: SessionState;
+  priorEvents?: ReviewEvent[];
+}
 
 /** Drops cached WK data if it belongs to a different account than this token. */
 async function claimCache(username: string): Promise<boolean> {
@@ -47,41 +81,118 @@ export function App() {
   const homeScroll = useRef(0);
   const sync = useSync(token, settings, cacheReady);
 
+  const [sessions, setSessions] = useState<SessionRecord[]>([]);
+  const [resumable, setResumable] = useState<SessionRecord | null>(null);
   const statsRef = useRef(stats);
-  const graduatedThisSession = useRef<number[]>([]);
+  /** The running quiz's latest progress, so leaving mid-session can still complete it. */
+  const quizProgress = useRef<SessionState | null>(null);
 
-  useEffect(() => {
-    void loadStats().then((s) => {
-      statsRef.current = s;
-      setStats(s);
-    });
+  const setAllStats = useCallback((s: StatsMap) => {
+    statsRef.current = s;
+    setStats(s);
   }, []);
 
-  const startReview = useCallback(() => {
+  const reloadHistory = useCallback(async () => {
+    setAllStats(await loadStats());
+    setSessions(await listSessions());
+  }, [setAllStats]);
+
+  // On load: abandon stale in-progress sessions and offer a recent one to resume (§11.3 step 4).
+  useEffect(() => {
+    void (async () => {
+      const sweep = sweepSessions(await listSessions(), await lastEventTimes(), new Date());
+      for (const a of sweep.abandon) await abandonSession(a.id, a.endedAt);
+      setResumable(sweep.resumable);
+      await reloadHistory();
+    })();
+  }, [reloadHistory]);
+
+  const startReview = useCallback(async () => {
     const ids = sync.state?.targetIds ?? [];
     if (!ids.length) return;
-    graduatedThisSession.current = [];
-    setView({ name: 'quiz', ids: selectSession(ids, statsRef.current, settings.sessionSize) });
+    const picked = selectSession(ids, statsRef.current, settings.sessionSize);
+    const rec: SessionRecord = {
+      id: crypto.randomUUID(),
+      startedAt: new Date().toISOString(),
+      endedAt: null,
+      status: 'in_progress',
+      subjectIds: picked,
+      passedIds: [],
+      failedIds: [],
+      promptsAnswered: 0,
+      firstTryCorrect: 0,
+      settingsSnapshot: { sessionSize: settings.sessionSize, graduationThreshold: settings.graduationThreshold },
+    };
+    await startSessionRecord(rec);
+    quizProgress.current = null;
+    setResumable(null);
+    setView({ name: 'quiz', quiz: { sessionId: rec.id, ids: picked, statsAtStart: statsRef.current } });
     window.scrollTo(0, 0);
-  }, [sync.state, settings.sessionSize]);
+  }, [sync.state, settings.sessionSize, settings.graduationThreshold]);
 
-  /** Records a completed item immediately, so closing the tab mid-session keeps finished items. */
-  const onItemDone = useCallback(
-    (id: number, passed: boolean) => {
-      const prev = statsFor(statsRef.current, id);
-      const next = applyOutcome(prev, passed, new Date());
-      const threshold = settings.graduationThreshold;
-      if (!isGraduated(prev, threshold) && isGraduated(next, threshold)) graduatedThisSession.current.push(id);
-      const map = { ...statsRef.current, [id]: next };
-      statsRef.current = map;
-      setStats(map);
-      void saveStats(map);
+  const resumeSession = useCallback(
+    async (rec: SessionRecord) => {
+      const subjects = sync.state?.subjects ?? {};
+      const ids = rec.subjectIds.filter((id) => subjects[id]);
+      const events = await eventsForSession(rec.id);
+      const items = ids.map((id) => ({ subjectId: id, hasReading: (subjects[id]?.data.readings?.length ?? 0) > 0 }));
+      quizProgress.current = null;
+      setResumable(null);
+      setView({
+        name: 'quiz',
+        quiz: { sessionId: rec.id, ids, statsAtStart: statsRef.current, initial: resumeState(items, events), priorEvents: events },
+      });
     },
-    [settings.graduationThreshold],
+    [sync.state],
   );
 
-  const leaveQuizOk = () =>
-    view.name !== 'quiz' || window.confirm('Leave this session? Items you haven’t finished won’t be counted.');
+  const discardSession = useCallback(
+    async (rec: SessionRecord) => {
+      const events = await eventsForSession(rec.id);
+      await abandonSession(rec.id, events.at(-1)?.answeredAt ?? rec.startedAt);
+      setResumable(null);
+      await reloadHistory();
+    },
+    [reloadHistory],
+  );
+
+  const onAnswer = useCallback(async (e: ReviewEvent) => {
+    const next = await recordAnswer(e);
+    setAllStats({ ...statsRef.current, [next.subjectId]: next });
+  }, [setAllStats]);
+
+  /** Completes the session: its finished items get the §6 streak rules; unfinished ones aren't counted. */
+  const finishQuiz = useCallback(
+    async (quiz: ActiveQuiz, result: SessionResult) => {
+      const events = (await eventsForSession(quiz.sessionId)).filter(isCounted);
+      const firstTryCorrect = events.filter((e) => e.attempt === 1 && isCorrectOutcome(e.outcome)).length;
+      const before = statsRef.current;
+      const updated = await completeSessionRecord(
+        quiz.sessionId,
+        { ...sessionOutcome(result.finished), promptsAnswered: events.length, firstTryCorrect },
+        new Date().toISOString(),
+      );
+      const threshold = settings.graduationThreshold;
+      const graduatedIds = result.finished
+        .filter((f) => f.passed && !isGraduated(statsFor(before, f.subjectId), threshold) && isGraduated(updated[f.subjectId], threshold))
+        .map((f) => f.subjectId);
+      setAllStats({ ...statsRef.current, ...updated });
+      setSessions(await listSessions());
+      quizProgress.current = null;
+      return graduatedIds;
+    },
+    [settings.graduationThreshold, setAllStats],
+  );
+
+  /** Leaving a running quiz from the nav ends it like "End session" does. */
+  const leaveQuizOk = () => {
+    if (view.name !== 'quiz') return true;
+    if (!window.confirm('Leave this session? Items you haven’t finished won’t be counted.')) return false;
+    const st = quizProgress.current;
+    const finished = st?.finished ?? [];
+    void finishQuiz(view.quiz, { finished, answersCorrect: st?.answersCorrect ?? 0, answersIncorrect: st?.answersIncorrect ?? 0, unfinishedIds: [] });
+    return true;
+  };
 
   const openItem = useCallback((id: number) => {
     homeScroll.current = window.scrollY;
@@ -146,11 +257,18 @@ export function App() {
             {THEME_ICON[settings.theme]}
           </button>
           <button
-            className={view.name !== 'settings' && view.name !== 'guide' ? 'active' : ''}
+            className={['home', 'item', 'quiz', 'end'].includes(view.name) ? 'active' : ''}
             onClick={() => leaveQuizOk() && goHome()}
             disabled={!token}
           >
             Home
+          </button>
+          <button
+            className={view.name === 'history' || view.name === 'session' ? 'active' : ''}
+            onClick={() => leaveQuizOk() && setView({ name: 'history' })}
+            disabled={!token}
+          >
+            History
           </button>
           <button className={view.name === 'guide' ? 'active' : ''} onClick={() => leaveQuizOk() && setView({ name: 'guide' })}>
             Guide
@@ -168,11 +286,7 @@ export function App() {
           <Settings
             onOpenGuide={() => setView({ name: 'guide' })}
             token={token}
-            stats={stats}
-            onStatsImported={(s) => {
-              statsRef.current = s;
-              setStats(s);
-            }}
+            onHistoryChanged={() => void reloadHistory()}
             settings={settings}
             onSettingsChange={updateSettings}
             onTokenValidated={(t, u) => {
@@ -185,8 +299,9 @@ export function App() {
               setUser(null);
               setCacheReady(false);
               setSettings(loadSettings());
-              setStats({});
-              statsRef.current = {};
+              setAllStats({});
+              setSessions([]);
+              setResumable(null);
               void sync.reload();
             }}
           />
@@ -194,13 +309,32 @@ export function App() {
           <section className="card">
             <p className="error">{userError}</p>
           </section>
+        ) : view.name === 'history' && sync.state ? (
+          <HistoryPage sessions={sessions} onOpenSession={(id) => setView({ name: 'session', id })} />
+        ) : view.name === 'session' && sync.state ? (
+          <SessionDetail
+            session={sessions.find((s) => s.id === view.id)}
+            subjects={sync.state.subjects}
+            onOpenItem={openItem}
+            onBack={() => setView({ name: 'history' })}
+          />
         ) : view.name === 'quiz' && sync.state ? (
           <Quiz
-            sessionIds={view.ids}
+            key={view.quiz.sessionId}
+            sessionId={view.quiz.sessionId}
+            sessionIds={view.quiz.ids}
+            initialState={view.quiz.initial}
+            priorEvents={view.quiz.priorEvents}
+            statsAtStart={view.quiz.statsAtStart}
             subjects={sync.state.subjects}
             studyMaterials={sync.state.studyMaterials}
-            onItemDone={onItemDone}
-            onFinish={(result) => setView({ name: 'end', result, graduatedIds: [...graduatedThisSession.current] })}
+            onAnswer={(e) => void onAnswer(e)}
+            onRetry={(id) => void markRetried(id)}
+            onProgress={(st) => (quizProgress.current = st)}
+            onFinish={(result) => {
+              const quiz = view.quiz;
+              void finishQuiz(quiz, result).then((graduatedIds) => setView({ name: 'end', result, graduatedIds }));
+            }}
           />
         ) : view.name === 'end' && sync.state ? (
           <SessionEnd
@@ -219,6 +353,7 @@ export function App() {
             subject={sync.state.subjects[view.id]!}
             studyMaterial={sync.state.studyMaterials[view.id]}
             stats={stats}
+            sessions={sessions}
             graduationThreshold={settings.graduationThreshold}
             inReviewSet={sync.state.targetIds.includes(view.id)}
             tag={settings.tag}
@@ -234,7 +369,11 @@ export function App() {
             listPrefs={listPrefs}
             onListPrefsChange={setListPrefs}
             onOpen={openItem}
-            onStart={startReview}
+            onStart={() => void startReview()}
+            sessions={sessions}
+            resumable={resumable}
+            onResume={(r) => void resumeSession(r)}
+            onDiscard={(r) => void discardSession(r)}
           />
         )}
       </main>

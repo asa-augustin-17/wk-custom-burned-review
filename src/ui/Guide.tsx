@@ -88,7 +88,7 @@ export function Guide({ tag, threshold }: Props) {
         </p>
         <p className="muted small">
           You can change the number of days with <strong>Graduation threshold</strong> in Settings. The Home tab shows
-          how many items sit at each streak.
+          how many items sit at each streak, and the <strong>History</strong> tab shows every session and answer.
         </p>
       </section>
 
@@ -96,8 +96,8 @@ export function Guide({ tag, threshold }: Props) {
         <h2>Keep a backup</h2>
         <p>
           Your review history is saved only in this browser, at this web address. Clearing browser data erases it, and
-          another browser or computer starts empty. Use <strong>Settings → Export stats</strong> now and then, and{' '}
-          <strong>Import stats</strong> to restore it or move it somewhere else.
+          another browser or computer starts empty. Use <strong>Settings → Export history</strong> now and then, and{' '}
+          <strong>Import history</strong> to restore it or move it somewhere else.
         </p>
       </section>
     </div>

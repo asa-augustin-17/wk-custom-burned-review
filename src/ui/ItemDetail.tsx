@@ -5,11 +5,15 @@ import type { CachedStudyMaterial, CachedSubject } from '../store/db';
 import { SubjectGlyph } from './SubjectGlyph';
 import { SubjectInfo } from './SubjectInfo';
 import { UntagButton } from './UntagButton';
+import { HistoryLine } from './HistoryLine';
+import { ItemHistory } from './ItemHistory';
+import type { SessionRecord } from '../logic/history';
 
 interface Props {
   subject: CachedSubject;
   studyMaterial: CachedStudyMaterial | undefined;
   stats: StatsMap;
+  sessions: SessionRecord[];
   graduationThreshold: number;
   /** Whether the item is currently in the review set (tagged and burned). */
   inReviewSet: boolean;
@@ -23,6 +27,7 @@ export function ItemDetail({
   subject,
   studyMaterial,
   stats,
+  sessions,
   graduationThreshold,
   inReviewSet,
   tag,
@@ -61,10 +66,7 @@ export function ItemDetail({
           Streak <strong>{st.streak}</strong> / {graduationThreshold}
           {isGraduated(st, graduationThreshold) && ' · 🎓 graduation candidate'}
         </p>
-        <p className="muted small">
-          Reviewed {st.timesReviewed}× · {st.timesCorrect} correct · {st.timesIncorrect} incorrect · last{' '}
-          {st.lastReviewedAt ? new Date(st.lastReviewedAt).toLocaleString() : 'never'}
-        </p>
+        <HistoryLine stats={st} />
         {!inReviewSet && <p className="muted small">Not in your review set (the tag was removed, or the item isn’t burned).</p>}
         {inReviewSet && isGraduated(st, graduationThreshold) && studyMaterial && (
           <UntagButton studyMaterial={studyMaterial} tag={tag} token={token} onUntagged={onUntagged} />
@@ -75,6 +77,8 @@ export function ItemDetail({
           </a>
         </p>
       </section>
+
+      <ItemHistory subjectId={subject.id} stats={st} sessions={sessions} />
     </div>
   );
 }

@@ -971,3 +971,195 @@ kbd {
   padding: 4px 12px 4px 0;
   vertical-align: top;
 }
+
+/* ---------- review history (§11) ---------- */
+
+.history-line {
+  margin: 4px 0 0;
+}
+
+.quiz-history-line {
+  text-align: center;
+  margin: -6px 0 12px;
+}
+
+.last-session {
+  margin: 0 0 10px;
+}
+
+.resume-banner {
+  border-color: var(--accent);
+}
+
+.resume-banner p {
+  margin-top: 0;
+}
+
+.result-dots {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.result-dots .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.result-dots .dot.pass {
+  background: var(--ok);
+}
+
+.result-dots .dot.fail {
+  background: var(--error);
+}
+
+.common-mistakes {
+  margin: 0 0 10px;
+}
+
+table.history-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+table.history-table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+table.history-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.answer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.answer-list .answer.incorrect {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.answer-list .answer.retried {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.answer-list .outcome {
+  font-size: 0.85rem;
+}
+
+table.session-list tr.abandoned td {
+  color: var(--muted);
+}
+
+.heatmap-wrap {
+  overflow-x: auto;
+}
+
+svg.heatmap {
+  width: 100%;
+  min-width: 560px;
+  height: auto;
+}
+
+.heatmap-month {
+  font-size: 9px;
+  fill: var(--muted);
+}
+
+.hm-cell {
+  cursor: pointer;
+}
+
+.hm-0 {
+  fill: var(--bg);
+  stroke: var(--border);
+  stroke-width: 0.5;
+  cursor: default;
+}
+
+.hm-1 {
+  fill: color-mix(in srgb, var(--ok) 30%, var(--surface));
+}
+
+.hm-2 {
+  fill: color-mix(in srgb, var(--ok) 50%, var(--surface));
+}
+
+.hm-3 {
+  fill: color-mix(in srgb, var(--ok) 75%, var(--surface));
+}
+
+.hm-4 {
+  fill: var(--ok);
+}
+
+.hm-selected {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+svg.accuracy-chart {
+  width: 100%;
+  height: auto;
+}
+
+.chart-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.chart-axis {
+  font-size: 11px;
+  fill: var(--muted);
+}
+
+.chart-line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 45%, var(--surface));
+  stroke-width: 1.5;
+}
+
+.chart-dot {
+  fill: var(--accent);
+}
+
+.chart-avg {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 2.5;
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 16px;
+  height: 3px;
+  vertical-align: middle;
+  margin: 0 4px 0 10px;
+}
+
+.legend-swatch.line {
+  background: var(--accent);
+  margin-left: 0;
+}
+
+.legend-swatch.avg {
+  background: var(--ok);
+}
+
+/* A time reads longer than a count, so it gets a smaller size to fit the tile. */
+.stat-value.stat-time {
+  font-size: 1.25rem;
+  line-height: 1.9rem;
+}

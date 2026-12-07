@@ -5,9 +5,10 @@ import { isGraduated, statsFor, type StatsMap } from '../logic/scheduler';
 import { bucketFor, bucketLabel, type StreakBucket } from '../logic/progress';
 import type { SubjectMap } from '../store/db';
 import { SubjectGlyph } from './SubjectGlyph';
+import { RelTime } from './RelTime';
 
 export type TypeFilter = 'all' | 'kanji' | 'vocabulary';
-export type SortKey = 'item' | 'meaning' | 'reading' | 'level' | 'streak' | 'lastReviewed';
+export type SortKey = 'item' | 'meaning' | 'reading' | 'level' | 'streak' | 'lastReviewed' | 'timesReviewed';
 
 export interface ListPrefs {
   type: TypeFilter;
@@ -30,6 +31,7 @@ const COLUMNS: { key: SortKey; label: string; className?: string }[] = [
   { key: 'level', label: 'Lvl', className: 'num col-optional' },
   { key: 'streak', label: 'Streak', className: 'num' },
   { key: 'lastReviewed', label: 'Last reviewed', className: 'col-optional' },
+  { key: 'timesReviewed', label: 'Reviews', className: 'num col-optional' },
 ];
 
 interface Props {
@@ -65,7 +67,9 @@ export function ItemList({ ids, subjects, stats, graduationThreshold, prefs, onP
       reading: (a, b) => (a.reading ?? '').localeCompare(b.reading ?? '', 'ja'),
       level: (a, b) => a.s.data.level - b.s.data.level,
       streak: (a, b) => a.st.streak - b.st.streak,
+      // Never-reviewed items have no date, so they sort first when ascending.
       lastReviewed: (a, b) => (a.st.lastReviewedAt ?? '').localeCompare(b.st.lastReviewedAt ?? ''),
+      timesReviewed: (a, b) => a.st.timesReviewed - b.st.timesReviewed,
     };
     const dir = prefs.desc ? -1 : 1;
     return list.sort((a, b) => dir * cmp[prefs.sort](a, b) || a.s.id - b.s.id);
@@ -108,6 +112,7 @@ export function ItemList({ ids, subjects, stats, graduationThreshold, prefs, onP
           <option value="level">Level</option>
           <option value="streak">Streak</option>
           <option value="lastReviewed">Last reviewed</option>
+          <option value="timesReviewed">Times reviewed</option>
         </select>
         <button onClick={() => set({ desc: !prefs.desc })} aria-label="Toggle sort direction" title="Toggle sort direction">
           {prefs.desc ? '↓ Desc' : '↑ Asc'}
@@ -164,9 +169,10 @@ export function ItemList({ ids, subjects, stats, graduationThreshold, prefs, onP
                     {st.streak}
                     {isGraduated(st, graduationThreshold) && <span title="Graduation candidate"> 🎓</span>}
                   </td>
-                  <td className="muted small col-optional">
-                    {st.lastReviewedAt ? new Date(st.lastReviewedAt).toLocaleDateString() : 'never'}
+                  <td className="small col-optional">
+                    <RelTime iso={st.lastReviewedAt} />
                   </td>
+                  <td className="num col-optional">{st.timesReviewed}</td>
                 </tr>
               ))}
             </tbody>

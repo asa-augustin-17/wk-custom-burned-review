@@ -14,8 +14,8 @@ const st = (id: number, lastReviewedAt: string | null, timesReviewed = 1, streak
 describe('export / parse round trip', () => {
   it('round-trips stats', () => {
     const stats = { 1: st(1, '2025-01-01T00:00:00Z'), 2: st(2, null, 0, 0) };
-    const text = JSON.stringify(buildExport(stats, new Date('2025-02-01T00:00:00Z')));
-    expect(parseExport(text)).toEqual({ ok: true, stats, skipped: 0 });
+    const text = JSON.stringify(buildExport({ stats, sessions: [], reviewEvents: [], baseline: {} }, new Date('2025-02-01T00:00:00Z')));
+    expect(parseExport(text)).toEqual({ ok: true, version: 2, stats, sessions: [], reviewEvents: [], baseline: {}, skipped: 0 });
   });
 });
 

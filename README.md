@@ -21,15 +21,16 @@ The app also has a short **Guide** tab.
 2. Press **Sync now** (sync also runs automatically when the last one is over an hour old).
 3. Press **Start review**. Enter submits and moves on, and Backspace wipes an answer so you can retry.
 4. Once an item passes on enough separate days (the graduation threshold), remove its tag from the item page or the session end screen.
+5. The **History** tab shows a calendar of your review days, every session, and your first-try accuracy over time. Each item's page lists every answer you've given it, including mistakes you keep repeating.
 
 ## Backing up your review history
 
-Your streaks and review counts are stored only in your browser's local storage (IndexedDB), separately for each web address. They are lost if you clear site data, use a private window, switch browsers, or press **Clear all local data**. The hosted app and a local copy (`localhost`) also keep separate histories. WaniKani data itself is safe, since sync re-downloads it.
+Your review history (every session and answer) and streaks are stored only in your browser's local storage (IndexedDB), separately for each web address. They are lost if you clear site data, use a private window, switch browsers, or press **Clear all local data**. The hosted app and a local copy (`localhost`) also keep separate histories. WaniKani data itself is safe, since sync re-downloads it.
 
 Don't rely on the browser to keep your history. Save it as a file instead:
 
-- **Download:** Settings → Review history → **Export stats** saves a `wanikani-burned-stats-YYYY-MM-DD.json` file. Do this regularly, for example after each review session, and keep the file somewhere safe (a synced folder works well).
-- **Upload:** Settings → Review history → **Import stats…** loads a file back in. Importing merges: for each item the more recent record wins, so uploading an older backup never erases newer progress.
+- **Download:** Settings → Review history → **Export history** saves a `wanikani-burned-stats-YYYY-MM-DD.json` file. Do this regularly, for example after each review session, and keep the file somewhere safe (a synced folder works well).
+- **Upload:** Settings → Review history → **Import history…** loads a file back in. Importing merges sessions and answers by ID without duplicates and then rebuilds your stats, so uploading an older backup never erases newer progress. Exports from before review history existed still import.
 
 This is also how to move your history to another browser, computer, or between a local copy and the hosted app.
 

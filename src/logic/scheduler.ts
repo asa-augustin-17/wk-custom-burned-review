@@ -11,6 +11,14 @@ export interface ItemStats {
   lastReviewedAt: string | null;
   /** YYYY-MM-DD (local); prevents same-day streak inflation. */
   lastStreakDay: string | null;
+  // Review-history fields (spec §11.2). ItemStats is a cache derived from the review log.
+  firstReviewedAt: string | null;
+  /** Outcome of the most recent completed session. */
+  lastResult: 'pass' | 'fail' | null;
+  sessionsCompleted: number;
+  sessionsPassed: number;
+  /** Last 10 completed sessions, newest last. */
+  recentResults: ('pass' | 'fail')[];
 }
 
 export type StatsMap = Record<number, ItemStats>;
@@ -23,6 +31,11 @@ export const emptyStats = (subjectId: number): ItemStats => ({
   streak: 0,
   lastReviewedAt: null,
   lastStreakDay: null,
+  firstReviewedAt: null,
+  lastResult: null,
+  sessionsCompleted: 0,
+  sessionsPassed: 0,
+  recentResults: [],
 });
 
 export const statsFor = (stats: StatsMap, id: number): ItemStats => stats[id] ?? emptyStats(id);
@@ -70,8 +83,7 @@ export function localDay(d: Date): string {
 /**
  * Applies one session outcome. Pass: streak +1 unless already counted today. Fail: streak resets.
  */
-export function applyOutcome(prev: ItemStats, passed: boolean, now: Date): ItemStats {
-  const today = localDay(now);
+export function applyOutcome(prev: ItemStats, passed: boolean, now: Date, today: string = localDay(now)): ItemStats {
   const next: ItemStats = {
     ...prev,
     timesReviewed: prev.timesReviewed + 1,
