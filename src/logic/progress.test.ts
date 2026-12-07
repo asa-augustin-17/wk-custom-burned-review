@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bucketFor, bucketOrder, progressCounts } from './progress';
+import { bucketFor, bucketOrder, progressCounts, streakPosition } from './progress';
 import { emptyStats, type StatsMap } from './scheduler';
 
 const reviewed = (id: number, streak: number) => ({ ...emptyStats(id), timesReviewed: 1, streak });
@@ -42,5 +42,16 @@ describe('progressCounts', () => {
       [4, 0],
       ['grad', 1],
     ]);
+  });
+});
+
+describe('streakPosition', () => {
+  it('runs from 0 at streak 0 to 1 at graduated, evenly spaced', () => {
+    expect(streakPosition('new', 5)).toBeNull();
+    expect(bucketOrder(5).slice(1).map((b) => streakPosition(b, 5))).toEqual([0, 0.2, 0.4, 0.6, 0.8, 1]);
+  });
+
+  it('handles a threshold of 1', () => {
+    expect([0, 'grad'].map((b) => streakPosition(b as 0 | 'grad', 1))).toEqual([0, 1]);
   });
 });

@@ -7,6 +7,7 @@
   --accent: #6a3fd6;
   --accent-text: #ffffff;
   --ok: #1f8a4c;
+  --warn: #d49a00;
   --error: #c62838;
   --radical: #00a1f1;
   --kanji: #f100a1;
@@ -27,6 +28,7 @@
     --accent: #9b7bf0;
     --accent-text: #15151a;
     --ok: #4cc481;
+    --warn: #f2c84b;
     --error: #ff6b78;
     --radical: #2aa8e8;
     --kanji: #e0359f;
@@ -45,6 +47,7 @@
   --accent: #9b7bf0;
   --accent-text: #15151a;
   --ok: #4cc481;
+  --warn: #f2c84b;
   --error: #ff6b78;
   --radical: #2aa8e8;
   --kanji: #e0359f;

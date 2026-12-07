@@ -35,3 +35,13 @@ export function bucketLabel(b: StreakBucket): string {
   if (b === 'grad') return 'Graduated';
   return `Streak ${b}`;
 }
+
+/**
+ * Where a bucket sits on the red → yellow → green scale: 0 for a streak of 0, 1 for graduated,
+ * evenly spaced in between. Null for never reviewed (shown gray).
+ */
+export function streakPosition(b: StreakBucket, threshold: number): number | null {
+  if (b === 'new') return null;
+  if (b === 'grad') return 1;
+  return Math.min(1, b / Math.max(1, threshold));
+}

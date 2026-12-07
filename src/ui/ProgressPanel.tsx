@@ -1,4 +1,4 @@
-import { bucketLabel, bucketOrder, progressCounts, type StreakBucket } from '../logic/progress';
+import { bucketLabel, bucketOrder, progressCounts, streakPosition, type StreakBucket } from '../logic/progress';
 import type { StatsMap } from '../logic/scheduler';
 
 interface Props {
@@ -12,13 +12,14 @@ interface Props {
   onBucketClick: (b: StreakBucket) => void;
 }
 
-/** Gray for never reviewed, red for a miss, then green that gets stronger toward graduation. */
+/** Gray for never reviewed, then red (streak 0) → yellow → green (graduated). */
 function bucketColor(b: StreakBucket, threshold: number): string {
-  if (b === 'new') return 'color-mix(in srgb, var(--muted) 45%, var(--surface))';
-  if (b === 'grad') return 'var(--ok)';
-  if (b === 0) return 'var(--error)';
-  const pct = threshold <= 1 ? 60 : Math.round(25 + (50 * (b - 1)) / Math.max(1, threshold - 2));
-  return `color-mix(in srgb, var(--ok) ${pct}%, var(--surface))`;
+  const p = streakPosition(b, threshold);
+  if (p === null) return 'color-mix(in srgb, var(--muted) 45%, var(--surface))';
+  // Two legs, mixed in oklab so the midpoint stays a clean yellow rather than a muddy brown.
+  return p <= 0.5
+    ? `color-mix(in oklab, var(--warn) ${Math.round(p * 200)}%, var(--error))`
+    : `color-mix(in oklab, var(--ok) ${Math.round((p - 0.5) * 200)}%, var(--warn))`;
 }
 
 function bucketSub(b: StreakBucket, threshold: number): string {
