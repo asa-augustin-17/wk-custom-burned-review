@@ -194,9 +194,31 @@ export function commonMistakes(events: ReviewEvent[], minCount = 2): Mistake[] {
 
 /** First-try accuracy for a session's events: correct first attempts over all first attempts. */
 export function firstTryAccuracy(events: ReviewEvent[]): number | null {
+  const { correct, total } = firstTryCounts(events);
+  return total ? correct / total : null;
+}
+
+/** First attempts, and how many were correct. Retried answers don't count. */
+export function firstTryCounts(events: ReviewEvent[]): { correct: number; total: number } {
   const first = events.filter((e) => isCounted(e) && e.attempt === 1);
-  if (!first.length) return null;
-  return first.filter((e) => isCorrectOutcome(e.outcome)).length / first.length;
+  return { correct: first.filter((e) => isCorrectOutcome(e.outcome)).length, total: first.length };
+}
+
+/** Per local day: first-try counts and how many sessions they came from. */
+export function firstTryByDay(
+  sessions: SessionRecord[],
+  eventsOf: (sessionId: string) => ReviewEvent[],
+  timeZone?: string,
+): Map<string, { correct: number; total: number; sessions: number }> {
+  const out = new Map<string, { correct: number; total: number; sessions: number }>();
+  for (const s of sessions) {
+    const { correct, total } = firstTryCounts(eventsOf(s.id));
+    if (!total) continue;
+    const day = dayKey(s.startedAt, timeZone);
+    const cur = out.get(day) ?? { correct: 0, total: 0, sessions: 0 };
+    out.set(day, { correct: cur.correct + correct, total: cur.total + total, sessions: cur.sessions + 1 });
+  }
+  return out;
 }
 
 /** Rolling mean over the previous `window` values (fewer at the start). */

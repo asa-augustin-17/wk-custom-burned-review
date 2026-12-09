@@ -6,6 +6,7 @@ import {
   commonMistakes,
   dayKey,
   firstTryAccuracy,
+  firstTryByDay,
   mapToStats,
   mergeHistory,
   nextAttempt,
@@ -257,5 +258,28 @@ describe('export / import round trips', () => {
     const merged = mergeHistory({ sessions: [inProgress], reviewEvents: [retried] }, { sessions: [s1], reviewEvents: e1 });
     expect(merged.sessions[0]!.status).toBe('completed');
     expect(merged.reviewEvents.find((e) => e.id === retried.id)!.outcome).toBe('retried');
+  });
+});
+
+describe('firstTryByDay', () => {
+  it('combines sessions on the same local day and skips retried answers', () => {
+    const e = (sessionId: string, outcome: ReviewEvent['outcome'], attempt = 1) =>
+      ev({ sessionId, subjectId: 1, answeredAt: '2025-03-01T15:00:00.000Z', outcome, attempt });
+    const byId: Record<string, ReviewEvent[]> = {
+      a: [e('a', 'correct'), e('a', 'incorrect'), e('a', 'correct', 2), e('a', 'retried')],
+      b: [e('b', 'close'), e('b', 'correct')],
+      c: [e('c', 'correct')],
+    };
+    const done = (id: string, startedAt: string) => session({ id, startedAt, endedAt: startedAt, status: 'completed' });
+    const days = firstTryByDay(
+      [done('a', '2025-03-01T15:00:00.000Z'), done('b', '2025-03-02T01:00:00.000Z'), done('c', '2025-03-02T15:00:00.000Z')],
+      (id) => byId[id] ?? [],
+      TZ,
+    );
+    // 01:00Z on Mar 2 is still Mar 1 in New York, so sessions a and b share a day.
+    expect([...days.entries()]).toEqual([
+      ['2025-03-01', { correct: 3, total: 4, sessions: 2 }],
+      ['2025-03-02', { correct: 1, total: 1, sessions: 1 }],
+    ]);
   });
 });

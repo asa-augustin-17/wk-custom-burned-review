@@ -1114,6 +1114,7 @@ svg.heatmap {
 }
 
 svg.accuracy-chart {
+  display: block;
   width: 100%;
   height: auto;
 }
@@ -1165,4 +1166,64 @@ svg.accuracy-chart {
 .stat-value.stat-time {
   font-size: 1.25rem;
   line-height: 1.9rem;
+}
+
+.accuracy-wrap {
+  position: relative;
+}
+
+.chart-hit {
+  fill: transparent;
+  cursor: pointer;
+  outline: none;
+}
+
+.chart-hit:focus-visible {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.chart-tip {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, calc(-100% - 12px));
+  white-space: nowrap;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  padding: 8px 12px;
+  pointer-events: none;
+}
+
+.chart-tip.below {
+  transform: translate(-50%, 14px);
+}
+
+.chart-tip.start {
+  transform: translate(-12px, calc(-100% - 12px));
+}
+
+.chart-tip.start.below {
+  transform: translate(-12px, 14px);
+}
+
+.chart-tip.end {
+  transform: translate(calc(-100% + 12px), calc(-100% - 12px));
+}
+
+.chart-tip.end.below {
+  transform: translate(calc(-100% + 12px), 14px);
+}
+
+.chart-tip-value {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.chart-tip-day {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
 }

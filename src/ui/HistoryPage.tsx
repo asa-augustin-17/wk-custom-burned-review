@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { answersByDay, dayKey, firstTryAccuracy, rollingAverage, type ReviewEvent, type SessionRecord } from '../logic/history';
+import {
+  answersByDay,
+  dayKey,
+  firstTryAccuracy,
+  firstTryByDay,
+  firstTryCounts,
+  rollingAverage,
+  type ReviewEvent,
+  type SessionRecord,
+} from '../logic/history';
 import { localDay } from '../logic/scheduler';
 import { formatAbsolute, formatDuration } from '../logic/time';
 import { allEvents } from '../store/history';
@@ -35,7 +44,10 @@ export function HistoryPage({ sessions, onOpenSession }: Props) {
         {events.length === 0 ? (
           <p className="muted">No reviews recorded yet. Finish a review session and it shows up here.</p>
         ) : (
-          <Heatmap counts={answersByDay(events)} selected={day} onSelect={(d) => setDay(d === day ? null : d)} />
+          <>
+            <Heatmap counts={answersByDay(events)} selected={day} onSelect={(d) => setDay(d === day ? null : d)} />
+            <p className="muted small">Click a day to see its sessions.</p>
+          </>
         )}
       </section>
 
@@ -160,7 +172,6 @@ function Heatmap({ counts, selected, onSelect }: { counts: Map<string, number>; 
           );
         })}
       </svg>
-      <p className="muted small">Click a day to see its sessions.</p>
     </div>
   );
 }
@@ -168,6 +179,7 @@ function Heatmap({ counts, selected, onSelect }: { counts: Map<string, number>; 
 // ---------- accuracy chart ----------
 
 function AccuracyChart({ sessions, bySession }: { sessions: SessionRecord[]; bySession: Map<string, ReviewEvent[]> }) {
+  const [active, setActive] = useState<number | null>(null);
   const points = sessions
     .map((s) => ({ s, acc: firstTryAccuracy(bySession.get(s.id) ?? []) }))
     .filter((p): p is { s: SessionRecord; acc: number } => p.acc !== null);
@@ -180,37 +192,97 @@ function AccuracyChart({ sessions, bySession }: { sessions: SessionRecord[]; byS
   const x = (i: number) => PAD.l + (points.length === 1 ? (W - PAD.l - PAD.r) / 2 : (i / (points.length - 1)) * (W - PAD.l - PAD.r));
   const y = (v: number) => PAD.t + (1 - v) * (H - PAD.t - PAD.b);
   const line = (vals: number[]) => vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const byDay = firstTryByDay(points.map((p) => p.s), (id) => bySession.get(id) ?? []);
+  const shown = active !== null ? points[active] : undefined;
 
   return (
     <div>
-      <svg className="accuracy-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="First-try accuracy per completed session">
-        {[0, 0.5, 1].map((v) => (
-          <g key={v}>
-            <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} className="chart-grid" />
-            <text x={PAD.l - 6} y={y(v) + 4} className="chart-axis" textAnchor="end">
-              {v * 100}%
-            </text>
-          </g>
-        ))}
-        <polyline points={line(points.map((p) => p.acc))} className="chart-line" />
-        {points.map((p, i) => (
-          <circle key={p.s.id} cx={x(i)} cy={y(p.acc)} r={3} className="chart-dot">
-            <title>
-              {formatAbsolute(p.s.startedAt)}: {Math.round(p.acc * 100)}%
-            </title>
-          </circle>
-        ))}
-        <polyline points={line(avg)} className="chart-avg" />
-        <text x={PAD.l} y={H - 4} className="chart-axis">
-          Oldest
-        </text>
-        <text x={W - PAD.r} y={H - 4} className="chart-axis" textAnchor="end">
-          Newest
-        </text>
-      </svg>
+      <div className="accuracy-wrap" onMouseLeave={() => setActive(null)}>
+        <svg className="accuracy-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="First-try accuracy per completed session">
+          {[0, 0.5, 1].map((v) => (
+            <g key={v}>
+              <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} className="chart-grid" />
+              <text x={PAD.l - 6} y={y(v) + 4} className="chart-axis" textAnchor="end">
+                {v * 100}%
+              </text>
+            </g>
+          ))}
+          <polyline points={line(points.map((p) => p.acc))} className="chart-line" />
+          <polyline points={line(avg)} className="chart-avg" />
+          {points.map((p, i) => (
+            <circle key={p.s.id} cx={x(i)} cy={y(p.acc)} r={active === i ? 5 : 3} className="chart-dot" />
+          ))}
+          {/* Bigger invisible targets, so a point is easy to hover, tap, or tab to. */}
+          {points.map((p, i) => (
+            <circle
+              key={p.s.id}
+              cx={x(i)}
+              cy={y(p.acc)}
+              r={12}
+              className="chart-hit"
+              tabIndex={0}
+              role="img"
+              aria-label={`${formatAbsolute(p.s.startedAt)}: ${Math.round(p.acc * 100)}% first try`}
+              onMouseEnter={() => setActive(i)}
+              onFocus={() => setActive(i)}
+              onBlur={() => setActive(null)}
+              onClick={() => setActive(i)}
+            />
+          ))}
+          <text x={PAD.l} y={H - 4} className="chart-axis">
+            Oldest
+          </text>
+          <text x={W - PAD.r} y={H - 4} className="chart-axis" textAnchor="end">
+            Newest
+          </text>
+        </svg>
+        {shown && active !== null && (
+          <AccuracyTip
+            session={shown.s}
+            counts={firstTryCounts(bySession.get(shown.s.id) ?? [])}
+            day={byDay.get(dayKey(shown.s.startedAt))}
+            left={(x(active) / W) * 100}
+            top={(y(shown.acc) / H) * 100}
+          />
+        )}
+      </div>
       <p className="muted small">
         <span className="legend-swatch line" /> Each completed session <span className="legend-swatch avg" /> Average of the last 5
       </p>
+    </div>
+  );
+}
+
+const pct = (c: { correct: number; total: number }) => Math.round((c.correct / c.total) * 100);
+
+/** Pop-up for a chart point: the session's first-try accuracy, and the day's when it had more than one session. */
+function AccuracyTip({
+  session,
+  counts,
+  day,
+  left,
+  top,
+}: {
+  session: SessionRecord;
+  counts: { correct: number; total: number };
+  day: { correct: number; total: number; sessions: number } | undefined;
+  left: number;
+  top: number;
+}) {
+  // Near the edges, hang the pop-up inward so it stays inside the card; near the top, show it below.
+  const align = left < 20 ? 'start' : left > 80 ? 'end' : 'middle';
+  return (
+    <div className={`chart-tip ${align}${top < 35 ? ' below' : ''}`} style={{ left: `${left}%`, top: `${top}%` }} role="status">
+      <div className="muted small">{formatAbsolute(session.startedAt)}</div>
+      <div className="chart-tip-value">{pct(counts)}% first try</div>
+      <div className="muted small">
+        {counts.correct}/{counts.total} prompts
+      </div>
+      {day && day.sessions > 1 && (
+        <div className="chart-tip-day small">
+          That day: <strong>{pct(day)}%</strong> over {day.sessions} sessions
+        </div>
+      )}
     </div>
   );
 }
